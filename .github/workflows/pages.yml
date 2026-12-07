@@ -31,6 +31,12 @@ jobs:
           php-version: '8.3'
           extensions: mbstring
 
+      # Phones load <set>/m/ only when it holds every frame. A set that lost a frame (or was cut from
+      # older footage) would quietly ship the heavy set or stale frames, so the build stops here
+      # instead and names the frames that are out of sync.
+      - name: Check the mobile frame sets
+        run: php tools/check-frames.php
+
       - name: Render both language pages
         run: |
           set -euo pipefail
