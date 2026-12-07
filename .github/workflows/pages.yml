@@ -44,6 +44,11 @@ jobs:
       - name: Check the Persian font subset
         run: php tools/check-font.php
 
+      # The haptics sequence ships AVIF with a WebP fallback; a missing or drifted
+      # AVIF set would either 404 at runtime or ship a stale frame next to the master.
+      - name: Check the haptics AVIF frames
+        run: php tools/check-frames-avif.php
+
       - name: Render both language pages
         run: |
           set -euo pipefail

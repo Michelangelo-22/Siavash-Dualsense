@@ -50,6 +50,20 @@ if (!ds_font_ok($root)) {
     exit(1);
 }
 
+// The haptics sequence ships AVIF with a WebP fallback; a missing or drifted AVIF
+// set would either 404 at runtime or ship a stale frame next to the current master.
+require __DIR__ . '/check-frames-avif.php';
+$avifSets = ds_avif_sets($root);
+if (!ds_avif_sets_ok($avifSets)) {
+    foreach (ds_avif_sets_report($avifSets) as $line) {
+        fwrite(STDERR, $line . "\n");
+    }
+    fwrite(STDERR, "haptics AVIF frames are missing or out of sync with their WebP masters\n");
+    fwrite(STDERR, "Rebuild them: regenerate the haptics AVIF set from its WebP masters\n");
+    exit(1);
+}
+
+
 $host = getenv('DS_PAGES_HOST') ?: 'localhost';
 $path = '/' . trim((string) (getenv('DS_PAGES_PATH') ?: ''), '/');
 if ($path === '/') {
