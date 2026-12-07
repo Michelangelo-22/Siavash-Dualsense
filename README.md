@@ -69,9 +69,13 @@ The page is rendered **server-side in the selected language**, so the first pain
 - Switching language in Settings writes the `ds_lang` cookie (1 year) and mirrors it to `localStorage`
   (`ds-lang`), then reloads. A tiny inline script in `<head>` re-syncs the cookie from `localStorage` if it
   was cleared, guarded by `sessionStorage` against reload loops.
-- Persian sets `lang="fa" dir="rtl"`, uses the locally hosted Vazirmatn variable font
-  (`assets/fonts/Vazirmatn[wght].woff2`, preloaded only for Persian) and gets RTL spacing/icon/flip rules in
-  `style.css`. English restores `ltr` and the system font stack.
+- Persian sets `lang="fa" dir="rtl"`, uses a locally hosted subset of the Vazirmatn variable font
+  (`assets/fonts/Vazirmatn-subset.woff2`, 52 KB instead of 109 KB, preloaded only for Persian) and gets RTL
+  spacing/icon/flip rules in `style.css`. English restores `ltr` and the system font stack.
+- The subset is cut from `assets/fonts/Vazirmatn[wght].woff2` to the characters the copy actually uses:
+  `python tools/build-font-subset.py` (needs `fonttools` and `brotli`) rebuilds it after any Persian text
+  change, and `php tools/check-font.php` fails the build when the text asks for a character the subset
+  lacks, naming the character and the file that uses it.
 
 ## Design tokens
 

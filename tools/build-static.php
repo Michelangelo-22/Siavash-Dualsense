@@ -38,6 +38,18 @@ if (!ds_mobile_frame_sets_ok($frameSets)) {
     exit(1);
 }
 
+// Persian copy draws from a subset of Vazirmatn; text added after the last rebuild would fall back
+// to a system font without anything looking wrong in the build. Name the characters instead.
+require __DIR__ . '/check-font.php';
+if (!ds_font_ok($root)) {
+    foreach (ds_font_report($root) as $line) {
+        fwrite(STDERR, $line . "\n");
+    }
+    fwrite(STDERR, "the Persian font subset no longer covers the page's text\n");
+    fwrite(STDERR, "Rebuild it: python tools/build-font-subset.py\n");
+    exit(1);
+}
+
 $host = getenv('DS_PAGES_HOST') ?: 'localhost';
 $path = '/' . trim((string) (getenv('DS_PAGES_PATH') ?: ''), '/');
 if ($path === '/') {

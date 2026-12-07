@@ -37,7 +37,7 @@ $shareLocale = is_rtl() ? 'fa_IR' : 'en_US';
 <meta name="twitter:image" content="<?= e($shareImage) ?>">
 <meta name="twitter:image:alt" content="<?= e(t('meta.imageAlt')) ?>">
 <?php if (is_rtl()): ?>
-<link rel="preload" href="assets/fonts/Vazirmatn[wght].woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/Vazirmatn-subset.woff2" as="font" type="font/woff2" crossorigin>
 <?php endif; ?>
 <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
 <script>

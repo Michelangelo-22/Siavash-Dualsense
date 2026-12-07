@@ -1,4 +1,4 @@
-@font-face{font-family:Vazirmatn;src:url("../fonts/Vazirmatn[wght].woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url("../fonts/Vazirmatn-subset.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 
 :root{--bg:#fff;--bg2:#f5f5f7;--ink:#1d1d1f;--mute:#86868b;
 --accent:#0070D1;--accent-hover:#005FB8;--accent-deep:#003791;--accent-2:#00A8E8;--accent-3:#5CB8FF;--accent-glow:rgba(0,168,232,.42);

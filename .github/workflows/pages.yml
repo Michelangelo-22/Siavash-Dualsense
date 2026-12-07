@@ -37,6 +37,12 @@ jobs:
       - name: Check the mobile frame sets
         run: php tools/check-frames.php
 
+      # The Persian page draws from a ~50 KB subset of Vazirmatn. A word added without rebuilding it
+      # would fall back to the system font and look broken next to the rest of the line, so the build
+      # stops here and names the characters the subset is missing.
+      - name: Check the Persian font subset
+        run: php tools/check-font.php
+
       - name: Render both language pages
         run: |
           set -euo pipefail
@@ -76,6 +82,9 @@ jobs:
           # The PNGs are only masters for tools/build-media.py; the page serves the derived .webp and
           # .jpg files, so the masters stay in the repository but never in a published copy.
           rm -f dist/assets/images/{haptics-poster,triggers-poster,ports-poster,dualsense-front,dualsense-triggers,dualsense-angle}.png
+          # The font ships as the subset built from the page's own characters; the full font is only
+          # the generator's input and is not published.
+          rm -f 'dist/assets/fonts/Vazirmatn[wght].woff2'
           touch dist/.nojekyll
           du -sh dist
 
@@ -93,6 +102,7 @@ jobs:
             php tools/build-static.php fa dist-cf/fa.html
           cp -R assets dist-cf/assets
           rm -f dist-cf/assets/images/{haptics-poster,triggers-poster,ports-poster,dualsense-front,dualsense-triggers,dualsense-angle}.png
+          rm -f 'dist-cf/assets/fonts/Vazirmatn[wght].woff2'
           touch dist-cf/.nojekyll
           # Asset URLs already carry ?v=<mtime>, so a year of caching is safe; the font is the one
           # reference without a stamp, so it revalidates weekly instead.
