@@ -311,7 +311,11 @@
     const ctx = cvs.getContext('2d'), frames = [], jump = new Map();
     const sm = document.createElement('canvas'); sm.width = 32; sm.height = 18;
     const sx = sm.getContext('2d', { willReadFrequently: true });
+    // Frames are asked for around the playhead only: a scene the reader never reaches costs nothing,
+    // and the first screen is not starved by hundreds of queued requests.
+    const AHEAD = 48;
     let pos = 0, last = '', started = false;
+    let want = () => {};   // filled in by load(); draw only ever runs once the loader exists
     const ready = i => !!(frames[i] && frames[i].complete && frames[i].naturalWidth);
     const nearest = i => { for (let d = 0; d < total; d++) { if (ready(i - d)) return i - d; if (ready(i + d)) return i + d; } return -1; };
     const isJump = (a, b) => {
@@ -324,11 +328,11 @@
     const draw = n => {
       if (n !== undefined) pos = n;
       const a = Math.floor(pos), b = Math.min(a + 1, total - 1), f = pos - a, ia = nearest(a);
+      want(a);
       if (ia < 0) return;
       const key = ia + ':' + f.toFixed(2); if (key === last) return; last = key;
       ctx.globalAlpha = 1; ctx.drawImage(frames[ia], 0, 0, cvs.width, cvs.height);
       if (f > 0.02 && b !== ia && ready(b) && !isJump(ia, b)) { ctx.globalAlpha = f; ctx.drawImage(frames[b], 0, 0, cvs.width, cvs.height); ctx.globalAlpha = 1; }
-      for (let k = 1; k <= 3; k++) { const im = frames[Math.min(total - 1, a + k)]; im && im.decode().catch(() => {}); }
     };
     // Phones read the 640x360 twin set: the frames are painted into a canvas the same size as the
     // screen, so the extra pixels of the full set never show. Chosen before the first request, so
@@ -339,19 +343,28 @@
       if (started) return; started = true;
       for (let i = 0; i < total; i++) { const im = new Image(); im.decoding = 'async'; frames.push(im); }
       const first = () => { cvs.width = frames[0].naturalWidth; cvs.height = frames[0].naturalHeight; last = ''; draw(); };
-      // Four requests in flight at a time: asking for all ~120 frames at once starves the page of
-      // bandwidth and makes the first scroll of the pinned scene stutter.
-      let next = 0, active = 0;
+      // Four requests in flight at a time: asking for hundreds at once starves the page of bandwidth
+      // and makes the first scroll of the pinned scene stutter.
+      let next = 0, active = 0, head = -1;
       const pump = () => {
-        while (active < 4 && next < total) {
+        while (active < 4 && next < total && next <= head) {
           const i = next++, im = frames[i];
+          if (im.src) continue;   // already asked for, e.g. the playhead went back and forth
           active++;
           const done = () => { active--; if (i === 0 && im.naturalWidth) first(); pump(); };
           im.onload = done; im.onerror = done;
           im.src = frameSrc(i);
         }
       };
-      pump();
+      // The window ends AHEAD frames past the playhead, and the cursor resumes from the playhead
+      // when it moves back, so a jump never leaves a gap that draw() could not fill later.
+      want = a => {
+        const upto = Math.min(total - 1, a + AHEAD);
+        if (upto > head) head = upto;
+        if (a < next) next = Math.max(0, a);
+        pump();
+      };
+      want(0);
     };
     new IntersectionObserver((es, io) => { if (es.some(e => e.isIntersecting)) { load(); io.disconnect(); } }, { rootMargin: '1200px 0px' }).observe(cvs);
     return { total, draw };
