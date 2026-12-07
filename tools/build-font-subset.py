@@ -14,6 +14,7 @@ a forgotten rebuild cannot reach the site.
 
 Needs fonttools and brotli:  python -m pip install fonttools brotli
 """
+import hashlib
 import json
 import pathlib
 import sys
@@ -55,6 +56,10 @@ def text_codepoints():
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
             for char in line:
                 cp = ord(char)
+                # Tabs and other controls are indentation and line endings, not glyphs the page draws;
+                # a CRLF checkout would otherwise ask the subset for U+000D.
+                if cp < 0x20 or cp == 0x7F:
+                    continue
                 if cp not in used:
                     used[cp] = f'{rel}:{number}'
     return used
@@ -87,12 +92,22 @@ def main():
     subsetter.subset(font)
     subset.save_font(font, str(OUTPUT), options)
 
+    # Read the written file back: the manifest has to describe the font that actually ships, not the
+    # one we meant to write. tools/check-font.php then re-checks these bytes by hash.
+    shipped = set(TTFont(OUTPUT).getBestCmap().keys())
+    absent = sorted(set(wanted) - shipped)
+    if absent:
+        sys.exit('the saved subset is missing ' + ', '.join(f'U+{cp:04X}' for cp in absent))
+
     axes = [axis.axisTag for axis in font['fvar'].axes] if 'fvar' in font else []
     MANIFEST.write_text(
         json.dumps(
             {
                 'generated_by': 'tools/build-font-subset.py',
                 'master': MASTER.name,
+                'subset_sha256': hashlib.sha256(OUTPUT.read_bytes()).hexdigest(),
+                'subset_bytes': OUTPUT.stat().st_size,
+                'codepoints_sha256': hashlib.sha256(','.join(f'{cp:04X}' for cp in wanted).encode()).hexdigest(),
                 'codepoints': [f'{cp:04X}' for cp in wanted],
             },
             indent=2,
@@ -105,7 +120,7 @@ def main():
     print(f'{MASTER.name}: {before / 1024:.1f} KB')
     print(f'{OUTPUT.name}: {after / 1024:.1f} KB  ({(after - before) / 1024:+.1f} KB, '
           f'{100 - after * 100 / before:.0f}% smaller)')
-    print(f'{len(wanted)} codepoints, weights kept: {",".join(axes) or "static"}')
+    print(f'{len(wanted)} codepoints ({len(shipped)} in the saved font), weights kept: {",".join(axes) or "static"}')
     print(f'wrote {MANIFEST.relative_to(ROOT).as_posix()} for tools/check-font.php')
 
 

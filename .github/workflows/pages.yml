@@ -39,7 +39,8 @@ jobs:
 
       # The Persian page draws from a ~50 KB subset of Vazirmatn. A word added without rebuilding it
       # would fall back to the system font and look broken next to the rest of the line, so the build
-      # stops here and names the characters the subset is missing.
+      # stops here and names the characters the subset is missing. It also checks the shipped woff2 by
+      # sha256, so a font replaced without regenerating its list fails too.
       - name: Check the Persian font subset
         run: php tools/check-font.php
 

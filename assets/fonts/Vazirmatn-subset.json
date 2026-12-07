@@ -1,6 +1,9 @@
 {
   "generated_by": "tools/build-font-subset.py",
   "master": "Vazirmatn[wght].woff2",
+  "subset_sha256": "a183a22480eb6bcc201062f239ec4ef3679442fa9d05b84784c6e24b24aea836",
+  "subset_bytes": 53612,
+  "codepoints_sha256": "7ab79d72f65d55bf1463f68437e572d47ee0a32056a67b4fb2b4a76f2634d77c",
   "codepoints": [
     "0020",
     "0021",

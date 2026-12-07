@@ -75,7 +75,9 @@ The page is rendered **server-side in the selected language**, so the first pain
 - The subset is cut from `assets/fonts/Vazirmatn[wght].woff2` to the characters the copy actually uses:
   `python tools/build-font-subset.py` (needs `fonttools` and `brotli`) rebuilds it after any Persian text
   change, and `php tools/check-font.php` fails the build when the text asks for a character the subset
-  lacks, naming the character and the file that uses it.
+  lacks, naming the character and the file that uses it. The generator also writes the sha256 of the
+  woff2 and of the codepoint list into `Vazirmatn-subset.json`, so the check verifies the shipped font
+  file itself: a font swapped without a rebuild, a truncated file or a hand-edited list all fail.
 
 ## Design tokens
 
