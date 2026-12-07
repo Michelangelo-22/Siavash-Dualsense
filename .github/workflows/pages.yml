@@ -101,8 +101,11 @@ jobs:
 
       # A fresh name needs a fresh project; creating it here keeps the run self-contained and
       # harmless on every later deploy (an existing project is simply accepted).
+      # The mirror never blocks the real deploy: a missing, expired or under-scoped token only
+      # costs the pages.dev copy, and GitHub Pages still publishes in the same run.
       - name: Ensure the Cloudflare Pages project exists
         if: env.CF_TOKEN != ''
+        continue-on-error: true
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects"
@@ -120,6 +123,7 @@ jobs:
 
       - name: Publish to Cloudflare Pages
         if: env.CF_TOKEN != ''
+        continue-on-error: true
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
