@@ -2,10 +2,13 @@
 # Rebuilds the haptics AVIF frames from their WebP masters.
 #
 # AVIF is shipped only for the haptics sequence (with a WebP fallback). Each frame is
-# encoded with libaom-av1 in still-picture mode, tune=ssim, cpu-used 1, starting at CRF 30;
-# if a frame's SSIM against its master is below SSIM_MIN it is retried at lower CRF until it
-# passes (or CRF 20, which fails the run). The mobile twin set (assets/frames-haptics/m/) is
-# rebuilt too.
+# encoded with libaom-av1 in still-picture mode, tune=ssim (tune=1), cpu-used 1.
+#
+# Per-frame fallback (documented): CRF 30 is tried first for every frame. If a frame's SSIM
+# against its WebP master is below SSIM_MIN (default 0.975, a safety margin above the 0.97
+# floor), CRF is lowered one step at a time down to CRF 20 until it passes; if none pass the
+# run fails. Only the frames that cannot hold CRF 30 are reported at the end. The mobile twin
+# set (assets/frames-haptics/m/) is rebuilt too.
 #
 # Run from anywhere:  bash tools/build-frames-avif.sh
 # Override:            CRF=28 SSIM_MIN=0.98 bash tools/build-frames-avif.sh
@@ -31,10 +34,14 @@ if [ -z "$FF" ]; then
 fi
 
 CRF="${CRF:-30}"
-SSIM_MIN="${SSIM_MIN:-0.97}"
+# Safety margin: aim above the 0.97 floor so a re-encode never lands on the edge.
+SSIM_MIN="${SSIM_MIN:-0.975}"
 TUNE=1
 CPU_USED=1
 CRF_FLOOR=20
+
+# Frames that could not hold CRF $CRF at the target SSIM and had to be lowered.
+fallback_list=""
 
 count=0
 fail=0
@@ -52,6 +59,7 @@ for dir in assets/frames-haptics assets/frames-haptics/m; do
     out="${f%.webp}.avif"
     ok=0
     best=""
+    used_crf=""
     for c in $(seq "$CRF" -1 "$CRF_FLOOR"); do
       "$FF" -hide_banner -loglevel error -y -i "$f" \
         -c:v libaom-av1 -still-picture 1 -crf "$c" -b:v 0 \
@@ -60,6 +68,7 @@ for dir in assets/frames-haptics assets/frames-haptics/m; do
       best="$y"
       if awk -v a="$y" -v t="$SSIM_MIN" 'BEGIN { exit (a + 0 >= t + 0) ? 0 : 1 }'; then
         ok=1
+        used_crf="$c"
         break
       fi
     done
@@ -68,12 +77,18 @@ for dir in assets/frames-haptics assets/frames-haptics/m; do
       fail=1
       continue
     fi
+    if [ "$used_crf" != "$CRF" ]; then
+      fallback_list="$fallback_list $out (CRF $used_crf, SSIM $best)"
+    fi
     min_ssim="$(awk -v m="$min_ssim" -v y="$best" 'BEGIN { print (y + 0 < m + 0) ? y : m }')"
     count=$((count + 1))
   done
 done
 
 echo "rebuilt $count AVIF frames; min SSIM Y=$min_ssim (threshold $SSIM_MIN)"
+if [ -n "$fallback_list" ]; then
+  echo "frames that needed CRF below $CRF (safety margin):$fallback_list"
+fi
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
