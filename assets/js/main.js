@@ -313,7 +313,7 @@
     const sx = sm.getContext('2d', { willReadFrequently: true });
     // Frames are asked for around the playhead only: a scene the reader never reaches costs nothing,
     // and the first screen is not starved by hundreds of queued requests.
-    const AHEAD = 48;
+    const AHEAD = 32;
     let pos = 0, last = '', started = false;
     let want = () => {};   // filled in by load(); draw only ever runs once the loader exists
     const ready = i => !!(frames[i] && frames[i].complete && frames[i].naturalWidth);
