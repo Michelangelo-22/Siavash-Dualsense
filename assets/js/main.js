@@ -6,6 +6,12 @@
   const isReload = navEntry ? navEntry.type === 'reload'
     : !!(performance.navigation && performance.navigation.type === 1);
   let smooth = null;
+  // AVIF is only shipped for the haptics set; probe once, frames load later on intersection.
+  let avifSupported = false;
+  const avifProbe = new Image();
+  avifProbe.onload = () => { avifSupported = true; };
+  avifProbe.onerror = () => { avifSupported = false; };
+  avifProbe.src = 'assets/frames-haptics/f0001.avif';
   const toTop = () => {
     if (smooth) smooth.scrollTo(0, { immediate: true, force: true });
     else window.scrollTo(0, 0);
@@ -338,7 +344,10 @@
     // screen, so the extra pixels of the full set never show. Chosen before the first request, so
     // only one set is ever downloaded.
     const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
-    const frameSrc = i => `${base}${String(i + 1).padStart(4, '0')}.webp${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
+    // Only the haptics set ships AVIF (with WebP fallback); other sets stay on WebP.
+    const isHaptics = (cvs.dataset.path || '').includes('frames-haptics');
+    const ext = (isHaptics && avifSupported) ? 'avif' : 'webp';
+    const frameSrc = i => `${base}${String(i + 1).padStart(4, '0')}.${ext}${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
     const load = () => {
       if (started) return; started = true;
       for (let i = 0; i < total; i++) { const im = new Image(); im.decoding = 'async'; frames.push(im); }
