@@ -94,4 +94,11 @@ if (file_put_contents($target, $html) === false) {
     exit(1);
 }
 
+// Ship the service worker next to the page so its scope covers the whole site.
+$sw = $root . '/sw.js';
+if (is_file($sw) && !@copy($sw, $dir . '/sw.js')) {
+    fwrite(STDERR, "could not copy sw.js\n");
+    exit(1);
+}
+
 fwrite(STDERR, sprintf("wrote %s (%d bytes, %s)\n", $target, strlen($html), $lang));

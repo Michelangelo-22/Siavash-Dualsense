@@ -80,6 +80,8 @@ jobs:
         run: |
           set -euo pipefail
           cp -R assets dist/assets
+          # Service worker ships at the site root so its scope covers every page and asset.
+          cp sw.js dist/sw.js
           # The PNGs are only masters for tools/build-media.py; the page serves the derived .webp and
           # .jpg files, so the masters stay in the repository but never in a published copy.
           rm -f dist/assets/images/{haptics-poster,triggers-poster,ports-poster,dualsense-front,dualsense-triggers,dualsense-angle}.png
@@ -102,6 +104,7 @@ jobs:
           DS_PAGES_HOST="$CF_PROJECT.pages.dev" DS_PAGES_PATH="" \
             php tools/build-static.php fa dist-cf/fa.html
           cp -R assets dist-cf/assets
+          cp sw.js dist-cf/sw.js
           rm -f dist-cf/assets/images/{haptics-poster,triggers-poster,ports-poster,dualsense-front,dualsense-triggers,dualsense-angle}.png
           rm -f 'dist-cf/assets/fonts/Vazirmatn[wght].woff2'
           touch dist-cf/.nojekyll
