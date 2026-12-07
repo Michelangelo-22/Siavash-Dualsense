@@ -215,8 +215,8 @@
   probe();
 
   // Video behaviour: hero plays once, CTA loop only runs while visible, reduced motion = posters only.
-  // The hero clip is ~18 MB: it stays on its poster until the page has loaded and the browser is idle,
-  // so the first paint and the first scroll never compete with it for bandwidth or decode time.
+  // The hero starts on its light clip as soon as this script runs; the poster covers the first frames,
+  // so the clip no longer waits for the load event just to ask whether the link is fast enough.
   // Video quality: the page ships a 720p clip for phones, and a phone whose link is genuinely fast
   // also gets the 1080p one. The rate comes from downloading one small sample file in full: a ranged
   // read of the HD clip looks cheaper, but a host that ignores Range streams the whole 5 MB clip and
@@ -224,6 +224,9 @@
   // so a slow link is never rounded up to HD. The HD clip runs at about 5 Mbit/s, so the bar sits a
   // little above that. Desktop keeps its current clip. Reduced motion never starts a clip, so it
   // never measures.
+  // Playback never waits for the probe: a clip starts on the light file and the measurement runs
+  // beside it. HD only replaces a clip that has not shown a frame yet — swapping the source of one
+  // that is already playing would restart it, so it keeps the light file for the rest of its run.
   const phone = matchMedia('(max-width: 900px)').matches;
   let speedTest = null;
   const sampleOnce = (url, limitMs) => new Promise(resolve => {
@@ -255,12 +258,20 @@
     if (!url || !navigator.onLine) return 0;
     return sampleOnce(url, 5000);
   })());
+  // "Started" means the clip has real frames: a play() call alone sets paused to false before any
+  // data arrives, so it would wrongly rule out the upgrade on the very clip it is meant for.
+  const started = v => v.currentTime > 0 || v.readyState >= 2;
   const quality = v => v._quality || (v._quality = (() => {
     const hd = v.dataset.hd, src = v.querySelector('source'), c = navigator.connection || {};
     if (!phone || !hd || !src) return Promise.resolve(v);
     if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return Promise.resolve(v);
     return linkSpeed().then(mbps => {
-      if (mbps >= 6) { src.src = hd; v.load(); }
+      if (mbps >= 6 && !started(v)) {
+        src.src = hd;
+        v.load();
+        // The pending play() was aborted by load(): resume if this clip was asked to play.
+        if (v._play) v.play().catch(() => {});
+      }
       return v;
     });
   })());
@@ -269,9 +280,11 @@
   if (hv) {
     if (reduce || !autoplay) { hv.removeAttribute('autoplay'); hv.pause(); }
     else {
-      const startHero = () => quality(hv).then(() => { hv.preload = 'auto'; hv.play().catch(() => {}); });
-      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 400));
-      addEventListener('load', () => idle(startHero, { timeout: 2000 }), { once: true });
+      // The light clip starts at once, beside the measurement: nothing waits on the probe.
+      hv.preload = 'auto';
+      hv._play = true;
+      quality(hv);
+      hv.play().catch(() => {});
     }
   }
 
@@ -281,8 +294,10 @@
   else {
     clips.forEach(v => v.addEventListener('ended', () => { v.dataset.done = '1'; const c = v.closest('.cta'); c && c.classList.add('is-ended'); }));
     const cio = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting }) => {
-      if (isIntersecting) { if (!v.dataset.done) quality(v).then(() => { if (!v.dataset.done) v.play().catch(() => {}); }); }
-      else if (v.dataset.play === 'loop') v.pause();
+      // Play first, ask about HD beside it: a pending probe no longer holds the first frame back.
+      if (isIntersecting) {
+        if (!v.dataset.done) { v._play = true; quality(v); v.play().catch(() => {}); }
+      } else if (v.dataset.play === 'loop') { v._play = false; v.pause(); }
     }), { threshold: 0.35 });
     clips.forEach(v => cio.observe(v));
   }
@@ -624,7 +639,7 @@
       }
       if (key === 'autoplay' && !next) document.querySelectorAll('video').forEach(v => v.pause());
       if (key === 'autoplay' && next) {
-        document.querySelectorAll('#heroVideo, video[data-play]').forEach(v => { if (!v.dataset.done) v.play().catch(() => {}); });
+        document.querySelectorAll('#heroVideo, video[data-play]').forEach(v => { if (!v.dataset.done) { v._play = true; v.play().catch(() => {}); } });
       }
     });
   });
