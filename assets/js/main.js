@@ -215,8 +215,8 @@
   probe();
 
   // Video behaviour: hero plays once, CTA loop only runs while visible, reduced motion = posters only.
-  // The hero starts on its light clip as soon as this script runs; the poster covers the first frames,
-  // so the clip no longer waits for the load event just to ask whether the link is fast enough.
+  // The hero starts as soon as this script runs; the poster covers the first frames, so the clip no
+  // longer waits for the load event just to ask whether the link is fast enough.
   // Video quality: the page ships a 720p clip for phones, and a phone whose link is genuinely fast
   // also gets the 1080p one. The rate comes from downloading one small sample file in full: a ranged
   // read of the HD clip looks cheaper, but a host that ignores Range streams the whole 5 MB clip and
@@ -224,9 +224,10 @@
   // so a slow link is never rounded up to HD. The HD clip runs at about 5 Mbit/s, so the bar sits a
   // little above that. Desktop keeps its current clip. Reduced motion never starts a clip, so it
   // never measures.
-  // Playback never waits for the probe: a clip starts on the light file and the measurement runs
-  // beside it. HD only replaces a clip that has not shown a frame yet — swapping the source of one
-  // that is already playing would restart it, so it keeps the light file for the rest of its run.
+  // Every clip picks its source before it asks for anything, so no request is ever started only to
+  // be cancelled by an upgrade: swapping the source of a clip already loading would abort that
+  // request, and swapping one already playing would restart it. The rate therefore lives in `rate`,
+  // set once by the shared sample, and the clips read it just before play().
   const phone = matchMedia('(max-width: 900px)').matches;
   let speedTest = null;
   const sampleOnce = (url, limitMs) => new Promise(resolve => {
@@ -252,39 +253,38 @@
       })
       .catch(() => settle(0));
   });
+  let rate = null;   // megabits per second once the sample lands; null while it is still running
   const linkSpeed = () => speedTest || (speedTest = (async () => {
     const hvEl = document.getElementById('heroVideo');
     const url = hvEl && hvEl.dataset.speed;
     if (!url || !navigator.onLine) return 0;
-    return sampleOnce(url, 5000);
+    return sampleOnce(url, 5000).then(mbps => (rate = mbps, mbps));
   })());
-  // "Started" means the clip has real frames: a play() call alone sets paused to false before any
-  // data arrives, so it would wrongly rule out the upgrade on the very clip it is meant for.
-  const started = v => v.currentTime > 0 || v.readyState >= 2;
-  const quality = v => v._quality || (v._quality = (() => {
+  // Picks the file this clip will use. Called once, immediately before the element is asked to
+  // load or play, so the choice costs no extra request and nothing has to be cancelled later.
+  // A rate that is still unknown leaves the light file from the markup in place.
+  const pickQuality = v => {
     const hd = v.dataset.hd, src = v.querySelector('source'), c = navigator.connection || {};
-    if (!phone || !hd || !src) return Promise.resolve(v);
-    if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return Promise.resolve(v);
-    return linkSpeed().then(mbps => {
-      if (mbps >= 6 && !started(v)) {
-        src.src = hd;
-        v.load();
-        // The pending play() was aborted by load(): resume if this clip was asked to play.
-        if (v._play) v.play().catch(() => {});
-      }
-      return v;
-    });
-  })());
+    if (!phone || !hd || !src || rate === null) return;
+    if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return;
+    if (rate < 6) return;
+    src.src = hd;
+    // The element already chose its resource when it was parsed (that is what currentSrc reports),
+    // so load() is what makes it re-run the choice; nothing is on the wire yet, so no request dies.
+    v.load();
+  };
 
   const hv = document.getElementById('heroVideo');
   if (hv) {
     if (reduce || !autoplay) { hv.removeAttribute('autoplay'); hv.pause(); }
     else {
-      // The light clip starts at once, beside the measurement: nothing waits on the probe.
-      hv.preload = 'auto';
-      hv._play = true;
-      quality(hv);
-      hv.play().catch(() => {});
+      const startHero = () => { pickQuality(hv); hv.preload = 'auto'; hv.play().catch(() => {}); };
+      if (phone && hv.dataset.hd) {
+        // The poster holds the screen for the one small sample instead of the hero downloading a
+        // file that a fast link would replace, and a slow or failing probe cannot stall playback:
+        // the cap hands over to the light file after a second.
+        Promise.race([linkSpeed(), new Promise(r => setTimeout(r, 1000))]).then(startHero, startHero);
+      } else startHero();
     }
   }
 
@@ -294,10 +294,11 @@
   else {
     clips.forEach(v => v.addEventListener('ended', () => { v.dataset.done = '1'; const c = v.closest('.cta'); c && c.classList.add('is-ended'); }));
     const cio = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting }) => {
-      // Play first, ask about HD beside it: a pending probe no longer holds the first frame back.
+      // These clips ship preload="none" and start long after the sample, so the pick happens here,
+      // before play() asks for a byte.
       if (isIntersecting) {
-        if (!v.dataset.done) { v._play = true; quality(v); v.play().catch(() => {}); }
-      } else if (v.dataset.play === 'loop') { v._play = false; v.pause(); }
+        if (!v.dataset.done) { pickQuality(v); v.play().catch(() => {}); }
+      } else if (v.dataset.play === 'loop') v.pause();
     }), { threshold: 0.35 });
     clips.forEach(v => cio.observe(v));
   }
@@ -639,7 +640,7 @@
       }
       if (key === 'autoplay' && !next) document.querySelectorAll('video').forEach(v => v.pause());
       if (key === 'autoplay' && next) {
-        document.querySelectorAll('#heroVideo, video[data-play]').forEach(v => { if (!v.dataset.done) { v._play = true; v.play().catch(() => {}); } });
+        document.querySelectorAll('#heroVideo, video[data-play]').forEach(v => { if (!v.dataset.done) v.play().catch(() => {}); });
       }
     });
   });
