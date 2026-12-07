@@ -33,7 +33,7 @@ if (!ds_mobile_frame_sets_ok($frameSets)) {
     foreach (ds_mobile_frame_reports($frameSets) as $line) {
         fwrite(STDERR, $line . "\n");
     }
-    fwrite(STDERR, "mobile frame sets are out of sync with the full-size frames\n");
+    fwrite(STDERR, "mobile frame sets are out of sync with the full-size frames, or older than them\n");
     fwrite(STDERR, "Rebuild them: bash tools/build-frames-mobile.sh\n");
     exit(1);
 }
