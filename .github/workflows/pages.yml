@@ -63,6 +63,7 @@ jobs:
           fi
 
       - name: Copy static assets
+        id: static_assets
         run: |
           set -euo pipefail
           cp -R assets dist/assets
@@ -104,6 +105,7 @@ jobs:
       # The mirror never blocks the real deploy: a missing, expired or under-scoped token only
       # costs the pages.dev copy, and GitHub Pages still publishes in the same run.
       - name: Ensure the Cloudflare Pages project exists
+        id: cf_project
         if: env.CF_TOKEN != ''
         continue-on-error: true
         run: |
@@ -122,6 +124,7 @@ jobs:
           [ "$got" = "200" ]
 
       - name: Publish to Cloudflare Pages
+        id: cf_publish
         if: env.CF_TOKEN != ''
         continue-on-error: true
         uses: cloudflare/wrangler-action@v3
@@ -129,6 +132,37 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist-cf --project-name=${{ env.CF_PROJECT }} --branch=main
+
+      # Tolerating the failure keeps GitHub Pages shipping, but a green run must not read as a
+      # healthy mirror: this states plainly, in the run summary, that pages.dev still serves the
+      # previous build (continue-on-error leaves a failed step's outcome as `failure`).
+      - name: Report the Cloudflare mirror
+        # Only meaningful once the site itself built; a broken build fails the job on its own.
+        if: always() && steps.static_assets.outcome == 'success'
+        run: |
+          set -euo pipefail
+          summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ -z "${CF_TOKEN:-}" ]; then
+            echo "::notice::Cloudflare mirror is off: no CLOUDFLARE_API_TOKEN secret, so $CF_PROJECT.pages.dev was not updated."
+            exit 0
+          fi
+          if [ "${{ steps.cf_project.outcome }}" = "success" ] && [ "${{ steps.cf_publish.outcome }}" = "success" ]; then
+            echo "Cloudflare mirror updated: $CF_PROJECT.pages.dev"
+            exit 0
+          fi
+          echo "::warning::Cloudflare mirror NOT updated: $CF_PROJECT.pages.dev still serves the previous build. GitHub Pages deployed on its own; renew the Cloudflare secrets and re-run."
+          {
+            echo "## ⚠️ pages.dev mirror not updated"
+            echo ""
+            echo "GitHub Pages published, but the Cloudflare copy was not: \`$CF_PROJECT.pages.dev\` still serves the previous build."
+            echo ""
+            echo "| Step | Outcome |"
+            echo "| --- | --- |"
+            echo "| Ensure project | \`${{ steps.cf_project.outcome }}\` |"
+            echo "| Publish | \`${{ steps.cf_publish.outcome }}\` |"
+            echo ""
+            echo "Fix: renew \`CLOUDFLARE_API_TOKEN\` (Cloudflare Pages: Edit) and \`CLOUDFLARE_ACCOUNT_ID\` in Settings → Secrets and variables → Actions, then re-run this workflow."
+          } >> "$summary"
 
       # Verifies the Pages configuration and exposes base_path; the site itself is enabled once
       # in Settings -> Pages with Source = "GitHub Actions".
