@@ -330,7 +330,11 @@
       if (f > 0.02 && b !== ia && ready(b) && !isJump(ia, b)) { ctx.globalAlpha = f; ctx.drawImage(frames[b], 0, 0, cvs.width, cvs.height); ctx.globalAlpha = 1; }
       for (let k = 1; k <= 3; k++) { const im = frames[Math.min(total - 1, a + k)]; im && im.decode().catch(() => {}); }
     };
-    const frameSrc = i => `${cvs.dataset.path}${String(i + 1).padStart(4, '0')}.webp${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
+    // Phones read the 640x360 twin set: the frames are painted into a canvas the same size as the
+    // screen, so the extra pixels of the full set never show. Chosen before the first request, so
+    // only one set is ever downloaded.
+    const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
+    const frameSrc = i => `${base}${String(i + 1).padStart(4, '0')}.webp${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
     const load = () => {
       if (started) return; started = true;
       for (let i = 0; i < total; i++) { const im = new Image(); im.decoding = 'async'; frames.push(im); }

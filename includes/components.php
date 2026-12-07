@@ -38,7 +38,11 @@ function seq_canvas(string $id, string $dir, string $poster): string {
   // Newest frame wins, so re-rendering a sequence (same file names) still busts the cache.
   $stamp = 0;
   foreach ($files as $file) $stamp = max($stamp, (int) filemtime($file));
-  return '<canvas class="seq" id="' . e($id) . '" width="1280" height="720" data-frames="' . $n . '" data-v="' . $stamp . '" data-path="assets/' . e($dir) . '/f" aria-hidden="true" style="background:url(' . e(asset_url('assets/images/' . $poster)) . ') center/cover"></canvas>';
+  // Phones load the 640x360 twin set from <dir>/m/ (tools/build-frames-mobile.sh). It is only
+  // offered when it holds every frame, so a half-built set can never leave a gap in the scroll.
+  $small = glob($folder . '/m/f*.webp') ?: [];
+  $smallPath = $n && count($small) === $n ? ' data-path-m="assets/' . e($dir) . '/m/f"' : '';
+  return '<canvas class="seq" id="' . e($id) . '" width="1280" height="720" data-frames="' . $n . '" data-v="' . $stamp . '" data-path="assets/' . e($dir) . '/f"' . $smallPath . ' aria-hidden="true" style="background:url(' . e(asset_url('assets/images/' . $poster)) . ') center/cover"></canvas>';
 }
 
 // Ambient light: a single, very soft field of blurred gradient dots. It is rendered once, as the
