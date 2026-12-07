@@ -86,12 +86,8 @@ $shareLocale = is_rtl() ? 'fa_IR' : 'en_US';
 <script defer src="assets/js/lenis.min.js?v=<?= filemtime(__DIR__ . '/../assets/js/lenis.min.js') ?>"></script>
 <script defer src="assets/js/main.js?v=<?= filemtime(__DIR__ . '/../assets/js/main.js') ?>"></script>
 <script>
-// Offline + faster repeat loads: cache-first for /assets/**, network-first for the HTML.
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  });
-}
+// Cache-first assets, network-first HTML (see sw.js).
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </head>
 <body>
