@@ -25,6 +25,19 @@ if (!in_array($lang, ['en', 'fa'], true) || $target === '') {
     exit(1);
 }
 
+// A drifted <set>/m/ folder would publish stale phone frames, or none of the light ones at all by
+// falling back to the heavy set. Stop here so a local build fails the same way the deploy does.
+require __DIR__ . '/check-frames.php';
+$frameSets = ds_mobile_frame_sets($root);
+if (!ds_mobile_frame_sets_ok($frameSets)) {
+    foreach (ds_mobile_frame_reports($frameSets) as $line) {
+        fwrite(STDERR, $line . "\n");
+    }
+    fwrite(STDERR, "mobile frame sets are out of sync with the full-size frames\n");
+    fwrite(STDERR, "Rebuild them: bash tools/build-frames-mobile.sh\n");
+    exit(1);
+}
+
 $host = getenv('DS_PAGES_HOST') ?: 'localhost';
 $path = '/' . trim((string) (getenv('DS_PAGES_PATH') ?: ''), '/');
 if ($path === '/') {
