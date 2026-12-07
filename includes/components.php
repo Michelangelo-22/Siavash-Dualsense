@@ -39,7 +39,9 @@ function seq_canvas(string $id, string $dir, string $poster): string {
   // AVIF copies (haptics only) ship alongside the WebP masters, so their mtimes count too.
   $stamp = 0;
   foreach ($files as $file) $stamp = max($stamp, (int) filemtime($file));
-  foreach (glob($folder . '/f*.avif') ?: [] as $file) $stamp = max($stamp, (int) filemtime($file));
+  if (str_contains($dir, 'frames-haptics')) {
+    foreach (glob($folder . '/f*.avif') ?: [] as $file) $stamp = max($stamp, (int) filemtime($file));
+  }
   // Phones load the 640x360 twin set from <dir>/m/ (tools/build-frames-mobile.sh). It is only
   // offered when it holds every frame, so a half-built set can never leave a gap in the scroll.
   $small = glob($folder . '/m/f*.webp') ?: [];

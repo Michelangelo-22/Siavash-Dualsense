@@ -345,8 +345,7 @@
     // only one set is ever downloaded.
     const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
     // Only the haptics set ships AVIF (with WebP fallback); other sets stay on WebP.
-    const isHaptics = (cvs.dataset.path || '').includes('frames-haptics');
-    const ext = (isHaptics && avifSupported) ? 'avif' : 'webp';
+    const ext = base.includes('frames-haptics') && avifSupported ? 'avif' : 'webp';
     const frameSrc = i => `${base}${String(i + 1).padStart(4, '0')}.${ext}${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
     const load = () => {
       if (started) return; started = true;
