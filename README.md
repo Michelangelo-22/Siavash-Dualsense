@@ -21,6 +21,9 @@ Run: `php -S localhost:8000` in this folder, then open http://localhost:8000
 
 Frame folders are counted automatically by PHP (`seq_canvas()` in `components.php`); names must be `f0001.webp`, `f0002.webp`, ... with no gaps.
 Frames load lazily when their section is near the screen. Each section has a poster image in `assets/images/`.
+Each folder also has an `m/` twin at 640x360 that phones load instead (about 40% of the bytes, since the canvas
+is painted at screen size): `bash tools/build-frames-mobile.sh` rebuilds them after the full set changes. The
+page only uses the small set when it holds every frame.
 
 ### Replacing media
 
