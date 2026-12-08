@@ -22,6 +22,54 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
     || prefs.motion === true || document.documentElement.classList.contains('reduce-motion');
   const autoplay = prefs.autoplay !== false;
+
+  // Loading screen: hold the glass until the document, the fonts and (when autoplay is on) the
+  // hero's first decoded frames are ready. Each wait has a cap, so a slow video or font can never
+  // keep the page covered. main.js runs before the hero element is told to load, so the listener
+  // below catches the first `canplay`; the inline fallback in header.php covers a blocked script.
+  (() => {
+    const loader = document.getElementById('dsLoader');
+    if (!loader) return;
+    const root = document.documentElement;
+    const started = performance.now();
+    let hidden = false;
+    const setProgress = p => loader.style.setProperty('--p', p.toFixed(2));
+    const hide = () => {
+      if (hidden) return;
+      hidden = true;
+      setProgress(1);
+      const wait = Math.max(0, 650 - (performance.now() - started));
+      setTimeout(() => {
+        loader.classList.add('is-done');
+        root.classList.remove('ds-loading');
+        setTimeout(() => loader.remove(), 700);
+      }, wait);
+    };
+
+    setProgress(0.12);
+    const loaded = document.readyState === 'complete'
+      ? Promise.resolve()
+      : new Promise(res => addEventListener('load', res, { once: true }));
+    loaded.then(() => setProgress(0.5));
+
+    const fonts = document.fonts
+      ? Promise.race([document.fonts.ready.catch(() => {}), new Promise(res => setTimeout(res, 2000))])
+      : Promise.resolve();
+    fonts.then(() => setProgress(0.72));
+
+    const hero = (!reduce && autoplay) ? document.getElementById('heroVideo') : null;
+    const media = hero ? new Promise(res => {
+      let timer;
+      const done = () => { clearTimeout(timer); res(); };
+      if (hero.readyState >= 3) return done();
+      ['loadeddata', 'canplay', 'error'].forEach(ev => hero.addEventListener(ev, done, { once: true }));
+      timer = setTimeout(done, 3000);
+    }) : Promise.resolve();
+    media.then(() => setProgress(0.94));
+
+    Promise.all([loaded, fonts, media]).then(hide, hide);
+  })();
+
   const nav = document.getElementById('nav');
   const shell = document.querySelector('.nav-shell');
   const row = document.getElementById('navRow');

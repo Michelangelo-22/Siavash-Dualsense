@@ -121,6 +121,10 @@ return [
     'cta.discover' => 'Discover DualSense',
     'cta.buy' => 'Buy Now',
 
+    // Loading screen
+    'loader.title' => 'Preparing your experience',
+    'loader.note' => 'Settling the glass, frames and first scene…',
+
     // Footer
     'footer.legal' => 'Made By Siavash',
     'footer.rights' => '© {year} DualSense Showcase',

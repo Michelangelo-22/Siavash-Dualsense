@@ -121,6 +121,10 @@ return [
     'cta.discover' => 'کشف دوال سنس',
     'cta.buy' => 'همین حالا بخرید',
 
+    // Loading screen
+    'loader.title' => 'در حال آماده‌سازی تجربه',
+    'loader.note' => 'شیشه، فریم‌ها و صحنهٔ اول را آماده می‌کنیم…',
+
     // Footer
     'footer.legal' => 'Made By Siavash',
     'footer.rights' => '© {year} نمایش دوال سنس',

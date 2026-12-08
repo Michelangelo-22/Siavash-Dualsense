@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="<?= e(lang()) ?>" dir="<?= e(lang_dir()) ?>" data-lang="<?= e(lang()) ?>"<?= getenv('DS_STATIC') === '1' ? ' data-static="1"' : '' ?>>
+<html lang="<?= e(lang()) ?>" dir="<?= e(lang_dir()) ?>" data-lang="<?= e(lang()) ?>" class="ds-loading"<?= getenv('DS_STATIC') === '1' ? ' data-static="1"' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -91,6 +91,30 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 </script>
 </head>
 <body>
+<div class="ds-loader" id="dsLoader" role="status" aria-live="polite">
+  <span class="ds-loader__aura" aria-hidden="true"></span>
+  <div class="ds-loader__card">
+    <div class="ds-loader__orb" aria-hidden="true">
+      <span class="ds-loader__ring"></span>
+      <span class="ds-loader__ring ds-loader__ring--b"></span>
+      <span class="ds-loader__lens"></span>
+    </div>
+    <p class="ds-loader__brand"><?= e(t('nav.brand')) ?></p>
+    <p class="ds-loader__title"><?= e(t('loader.title')) ?></p>
+    <div class="ds-loader__bar" aria-hidden="true"><span class="ds-loader__fill"></span></div>
+    <p class="ds-loader__note"><?= e(t('loader.note')) ?></p>
+  </div>
+</div>
+<noscript><style>html.ds-loading,html.ds-loading body{overflow:auto!important}.ds-loader{display:none!important}</style></noscript>
+<script>
+// If main.js is blocked or fails before it can clear the glass, never leave it covering the page.
+setTimeout(function () {
+  var el = document.getElementById('dsLoader');
+  if (!el || el.classList.contains('is-done')) return;
+  document.documentElement.classList.remove('ds-loading');
+  el.classList.add('is-done');
+}, 10000);
+</script>
 <a class="skip" href="#main"><?= e(t('skip')) ?></a>
 
 <div class="nav-shell">
