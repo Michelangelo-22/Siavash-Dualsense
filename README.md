@@ -15,7 +15,7 @@ Run: `php -S localhost:8000` in this folder, then open http://localhost:8000
 | `video/hero.mp4` | Hero | Autoplay, muted, plays once, holds last frame; slow zoom on scroll |
 | `frames/` (214 WebP) | Experience | Pinned; scroll drives an image sequence on a canvas; 4 chapters fade in |
 | `frames-haptics/` (121 WebP) | Haptics | Pinned + scroll-scrubbed, with a progress bar |
-| `frames-triggers/` (93 WebP) | Adaptive triggers | Pinned + scroll-scrubbed; the trigger presses as the resistance bar fills |
+| `frames-triggers/` (63 WebP, 20 fps) | Adaptive triggers | Pinned + scroll-scrubbed; the trigger presses as the resistance bar fills |
 | `video/ports.mp4` | Specifications | USB-C to headset jack, loops only while visible |
 | `video/duo-loop.mp4` | Final CTA | Plays once when scrolled into view, then holds its last frame |
 
@@ -33,7 +33,7 @@ rebuild the web copies:
     python tools/build-media.py
 
 - `dualsense-*.webp` — the product photos the page serves (1600px wide, quality 82)
-- `*-poster.jpg` — 1280x720 poster frames used by the canvas sections and the videos
+- `*-poster.webp` — 1280x720 poster frames used by the canvas sections and the videos
 
 Every media URL is built with `asset_url()` (`includes/components.php`), which appends `?v=<filemtime>`,
 so a replaced photo or clip is picked up on the next load instead of coming from the browser cache.
@@ -42,8 +42,9 @@ also busts the cache.
 
 To replace the scrubbed sequence: export frames as `assets/frames/f0001.webp`, `f0002.webp`, ... (no gaps). The page counts them automatically.
 `ffmpeg -i in.mp4 -an -vf fps=20,scale=1280:-2 -c:v libwebp -quality 70 assets/frames/f%04d.webp`
-The haptics and triggers sequences are 1024x576 (`scale=1024:-2`) and their cards use `aspect-ratio:16/9`,
-the same ratio as the clips, so the poster and every scrubbed frame are shown whole — never cropped or stretched.
+The haptics sequence is 1024x576 (`scale=1024:-2`) and triggers is 854x480 (`scale=854:-2`); their cards use
+`aspect-ratio:16/9`, the same ratio as the clips, so the poster and every scrubbed frame are shown whole —
+never cropped or stretched. Triggers is sampled at 20 fps (63 frames) to keep the scrub set light.
 Keep hero/loop videos `muted playsinline` (needed for autoplay).
 The hero `<source>` URL is versioned with `filemtime()`, so replacing `hero.mp4` busts stale browser
 caches that would otherwise stop playback at the old clip length.

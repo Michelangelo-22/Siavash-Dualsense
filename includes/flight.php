@@ -9,7 +9,7 @@ $smallPath = $frames && count($smallFiles) === $frames ? ' data-path-m="assets/f
 ?>
 <section class="flight" id="flight" aria-label="<?= e(t('flight.label')) ?>">
   <div class="flight-stage">
-    <canvas class="flight-video" id="flightCanvas" width="1280" height="720" data-frames="<?= (int) $frames ?>" data-v="<?= (int) $framesV ?>" data-path="assets/frames/f"<?= $smallPath ?> aria-hidden="true" style="background:url(<?= e(asset_url('assets/images/flight-poster.jpg')) ?>) center/cover"></canvas>
+    <canvas class="flight-video" id="flightCanvas" width="1280" height="720" data-frames="<?= (int) $frames ?>" data-v="<?= (int) $framesV ?>" data-path="assets/frames/f"<?= $smallPath ?> aria-hidden="true" style="background:url(<?= e(asset_url('assets/images/flight-poster.webp')) ?>) center/cover"></canvas>
     <div class="flight-shade"></div>
     <?php foreach (CHAPTERS as [$title, $text]): ?>
       <div class="chapter"><h2><?= e(t($title)) ?></h2><p class="lead"><?= e(t($text)) ?></p></div>

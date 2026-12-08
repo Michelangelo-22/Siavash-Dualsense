@@ -6,7 +6,8 @@
 # master in <set>/m/ under the same name, so seq_canvas() and flight.php find the count by glob and
 # the page can point at it with data-path-m.
 #
-# Run from anywhere:  bash tools/build-frames-mobile.sh
+# Run from anywhere:  bash tools/build-frames-mobile.sh [set ...]
+# With no arguments every set is rebuilt; pass e.g. assets/frames-triggers to rebuild one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,10 +32,17 @@ fi
 WIDTH=640
 QUALITY=72
 
-for dir in assets/frames assets/frames-haptics assets/frames-triggers; do
+sets=("$@")
+if [ "${#sets[@]}" -eq 0 ]; then
+  sets=(assets/frames assets/frames-haptics assets/frames-triggers)
+fi
+
+for dir in "${sets[@]}"; do
   [ -d "$dir" ] || continue
   out="$dir/m"
   mkdir -p "$out"
+  # Drop frames that no longer exist in the full set, so a shortened sequence cannot leave extras.
+  rm -f "$out"/f*.webp
   n=0
   for f in "$dir"/f*.webp; do
     [ -e "$f" ] || continue

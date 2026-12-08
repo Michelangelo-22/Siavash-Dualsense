@@ -6,13 +6,13 @@
   </div>
   <div class="vid-card" aria-hidden="true">
     <div class="trig-bar"><span class="trig-fill" id="hapticBar"></span></div>
-    <?= seq_canvas('hapticCanvas', 'frames-haptics', 'haptics-poster.jpg') ?>
+    <?= seq_canvas('hapticCanvas', 'frames-haptics', 'haptics-poster.webp') ?>
   </div></section>
 
 <section class="triggers">
   <div class="trig-visual" aria-hidden="true">
     <div class="trig-bar"><span class="trig-fill"></span></div>
-    <?= seq_canvas('trigCanvas', 'frames-triggers', 'triggers-poster.jpg') ?>
+    <?= seq_canvas('trigCanvas', 'frames-triggers', 'triggers-poster.webp') ?>
   </div>
   <div>
     <h2 class="reveal"><?= e(t('triggers.title')) ?></h2>
@@ -42,7 +42,7 @@
     <?php endforeach; ?>
   </dl>
     <div class="vid-card ports-card" aria-hidden="true">
-      <video muted loop playsinline preload="none" data-play="loop" poster="<?= e(asset_url('assets/images/ports-poster.jpg')) ?>" data-hd="<?= e(asset_url('assets/video/ports-hd.mp4')) ?>"><source src="<?= e(asset_url('assets/video/ports.mp4')) ?>" type="video/mp4"></video>
+      <video muted loop playsinline preload="none" data-play="loop" poster="<?= e(asset_url('assets/images/ports-poster.webp')) ?>" data-hd="<?= e(asset_url('assets/video/ports-hd.mp4')) ?>"><source src="<?= e(asset_url('assets/video/ports.mp4')) ?>" type="video/mp4"></video>
     </div>
   </div>
 </section>
