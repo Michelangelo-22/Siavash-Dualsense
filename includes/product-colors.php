@@ -17,8 +17,8 @@
 </section>
 
 <section class="cta cta-video" id="buy">
-  <video class="cta-bg" muted playsinline preload="none" data-play="once" poster="<?= e(asset_url('assets/images/duo-poster.webp')) ?>" data-hd="<?= e(asset_url('assets/video/duo-loop-hd.mp4')) ?>" aria-hidden="true" tabindex="-1">
-    <source src="<?= e(asset_url('assets/video/duo-loop.mp4')) ?>" type="video/mp4">
+  <video class="cta-bg" muted playsinline preload="none" data-play="once" poster="<?= e(asset_url('assets/images/duo-poster.webp')) ?>" aria-hidden="true" tabindex="-1">
+    <source src="<?= e(asset_url('assets/video/duo-loop-hd.mp4')) ?>" type="video/mp4">
   </video>
   <div class="cta-shade"></div>
   <div class="cta-copy">

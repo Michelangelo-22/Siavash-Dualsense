@@ -9,7 +9,7 @@ dist-cf/
 # Design screenshots kept locally, not part of the site
 preview-*.png
 
-# Source footage the page never references (the site uses hero.mp4, duo-loop.mp4 and ports.mp4)
+# Source footage the page never references (the site uses the -hd.mp4 clips)
 assets/video/flight.mp4
 assets/video/haptics.mp4
 assets/video/triggers.mp4

@@ -221,77 +221,14 @@
   probe();
 
   // Video behaviour: hero plays once, CTA loop only runs while visible, reduced motion = posters only.
-  // The hero starts as soon as this script runs; the poster covers the first frames, so the clip no
-  // longer waits for the load event just to ask whether the link is fast enough.
-  // Video quality: the page ships a 720p clip for phones, and a phone whose link is genuinely fast
-  // also gets the 1080p one. The rate comes from downloading one small sample file in full: a ranged
-  // read of the HD clip looks cheaper, but a host that ignores Range streams the whole 5 MB clip and
-  // the aborted read measures almost nothing. One sample decides it — no second try, no best-of-two,
-  // so a slow link is never rounded up to HD. The HD clip runs at about 5 Mbit/s, so the bar sits a
-  // little above that. Desktop keeps its current clip. Reduced motion never starts a clip, so it
-  // never measures.
-  // Every clip picks its source before it asks for anything, so no request is ever started only to
-  // be cancelled by an upgrade: swapping the source of a clip already loading would abort that
-  // request, and swapping one already playing would restart it. The rate therefore lives in `rate`,
-  // set once by the shared sample, and the clips read it just before play().
+  // Every clip ships its highest-quality 1080p encode directly; there is no 720p tier and no
+  // runtime quality probe, so desktop and phone both get the same master.
   const phone = matchMedia('(max-width: 900px)').matches;
-  let speedTest = null;
-  const sampleOnce = (url, limitMs) => new Promise(resolve => {
-    const ctrl = new AbortController();
-    const t0 = performance.now();
-    const settle = got => {
-      clearTimeout(timer);
-      const secs = Math.max((performance.now() - t0) / 1000, 0.01);   // a fast link can answer in a few ms
-      resolve(got ? (got * 8) / secs / 1e6 : 0);   // megabits per second
-    };
-    const timer = setTimeout(() => { ctrl.abort(); settle(0); }, limitMs);
-    fetch(url, { cache: 'no-store', priority: 'high', signal: ctrl.signal })
-      .then(res => {
-        if (!res.ok || !res.body) return settle(0);
-        let got = 0;
-        const reader = res.body.getReader();
-        const pump = () => reader.read().then(({ done, value }) => {
-          if (done) return settle(got);
-          got += value.length;
-          return pump();
-        }).catch(() => settle(got));
-        return pump();
-      })
-      .catch(() => settle(0));
-  });
-  let rate = null;   // megabits per second once the sample lands; null while it is still running
-  const linkSpeed = () => speedTest || (speedTest = (async () => {
-    const hvEl = document.getElementById('heroVideo');
-    const url = hvEl && hvEl.dataset.speed;
-    if (!url || !navigator.onLine) return 0;
-    return sampleOnce(url, 5000).then(mbps => (rate = mbps, mbps));
-  })());
-  // Picks the file this clip will use. Called once, immediately before the element is asked to
-  // load or play, so the choice costs no extra request and nothing has to be cancelled later.
-  // A rate that is still unknown leaves the light file from the markup in place.
-  const pickQuality = v => {
-    const hd = v.dataset.hd, src = v.querySelector('source'), c = navigator.connection || {};
-    if (!phone || !hd || !src || rate === null) return;
-    if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return;
-    if (rate < 6) return;
-    src.src = hd;
-    // The element already chose its resource when it was parsed (that is what currentSrc reports),
-    // so load() is what makes it re-run the choice; nothing is on the wire yet, so no request dies.
-    v.load();
-  };
 
   const hv = document.getElementById('heroVideo');
   if (hv) {
     if (reduce || !autoplay) { hv.removeAttribute('autoplay'); hv.pause(); }
-    else {
-      const startHero = () => { pickQuality(hv); hv.preload = 'auto'; hv.play().catch(() => {}); };
-      if (phone && hv.dataset.hd) {
-        // The poster holds the screen for the one small sample instead of the hero downloading a
-        // file that a fast link would replace, and a slow or failing probe cannot stall playback:
-        // the cap hands over to the light file after a second.
-        Promise.race([linkSpeed(), new Promise(r => setTimeout(r, 1000))]).then(startHero, startHero);
-      } else startHero();
-    }
+    else { hv.preload = 'auto'; hv.play().catch(() => {}); }
   }
 
   // Section clips: data-play="once" plays when scrolled into view and holds its last frame; "loop" repeats only while visible
@@ -303,7 +240,7 @@
       // These clips ship preload="none" and start long after the sample, so the pick happens here,
       // before play() asks for a byte.
       if (isIntersecting) {
-        if (!v.dataset.done) { pickQuality(v); v.play().catch(() => {}); }
+        if (!v.dataset.done) v.play().catch(() => {});
       } else if (v.dataset.play === 'loop') v.pause();
     }), { threshold: 0.35 });
     clips.forEach(v => cio.observe(v));

@@ -25,12 +25,15 @@ Custom domains use the `CUSTOM_DOMAIN` repository variable as before.
 ## How the footage is used
 | Asset | Section | Behaviour |
 |---|---|---|
-| `video/hero.mp4` | Hero | Autoplay, muted, plays once, holds last frame; slow zoom on scroll |
+| `video/hero-hd.mp4` | Hero | Autoplay, muted, plays once, holds last frame; slow zoom on scroll |
 | `frames/` (214 WebP) | Experience | Pinned; scroll drives an image sequence on a canvas; 4 chapters fade in |
 | `frames-haptics/` (121 WebP) | Haptics | Pinned + scroll-scrubbed, with a progress bar |
 | `frames-triggers/` (63 WebP, 20 fps) | Adaptive triggers | Pinned + scroll-scrubbed; the trigger presses as the resistance bar fills |
-| `video/ports.mp4` | Specifications | USB-C to headset jack, loops only while visible |
-| `video/duo-loop.mp4` | Final CTA | Plays once when scrolled into view, then holds its last frame |
+| `video/ports-hd.mp4` | Specifications | USB-C to headset jack, loops only while visible |
+| `video/duo-loop-hd.mp4` | Final CTA | Plays once when scrolled into view, then holds its last frame |
+
+All three `<video>` clips ship their highest available 1080p master directly (H.264, no audio);
+there is no lower-resolution tier or runtime quality switch.
 
 Frame folders are counted automatically by PHP (`seq_canvas()` in `components.php`); names must be `f0001.webp`, `f0002.webp`, ... with no gaps.
 Frames load lazily when their section is near the screen. Each section has a poster image in `assets/images/`.
@@ -59,7 +62,7 @@ The haptics sequence is 1024x576 (`scale=1024:-2`) and triggers is 854x480 (`sca
 `aspect-ratio:16/9`, the same ratio as the clips, so the poster and every scrubbed frame are shown whole —
 never cropped or stretched. Triggers is sampled at 20 fps (63 frames) to keep the scrub set light.
 Keep hero/loop videos `muted playsinline` (needed for autoplay).
-The hero `<source>` URL is versioned with `filemtime()`, so replacing `hero.mp4` busts stale browser
+The hero `<source>` URL is versioned with `filemtime()`, so replacing `hero-hd.mp4` busts stale browser
 caches that would otherwise stop playback at the old clip length.
 
 Reduced-motion users get poster frames and a normal scrolling layout.
