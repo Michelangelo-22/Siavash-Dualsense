@@ -108,12 +108,14 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 <noscript><style>html.ds-loading,html.ds-loading body{overflow:auto!important}.ds-loader{display:none!important}</style></noscript>
 <script>
 // If main.js is blocked or fails before it can clear the glass, never leave it covering the page.
+// Once main.js is alive it owns the preloader (which has its own per-request timeouts).
 setTimeout(function () {
+  if (window.__dsLoaderAlive) return;
   var el = document.getElementById('dsLoader');
   if (!el || el.classList.contains('is-done')) return;
   document.documentElement.classList.remove('ds-loading');
   el.classList.add('is-done');
-}, 10000);
+}, 15000);
 </script>
 <a class="skip" href="#main"><?= e(t('skip')) ?></a>
 

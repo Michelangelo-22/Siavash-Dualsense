@@ -123,7 +123,7 @@ return [
 
     // Loading screen
     'loader.title' => 'Preparing your experience',
-    'loader.note' => 'Settling the glass, frames and first scene…',
+    'loader.note' => 'Loading every frame, clip and scene…',
 
     // Footer
     'footer.legal' => 'Made By Siavash',

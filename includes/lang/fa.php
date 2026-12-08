@@ -123,7 +123,7 @@ return [
 
     // Loading screen
     'loader.title' => 'در حال آماده‌سازی تجربه',
-    'loader.note' => 'شیشه، فریم‌ها و صحنهٔ اول را آماده می‌کنیم…',
+    'loader.note' => 'همهٔ فریم‌ها، ویدیوها و صحنه‌ها را بارگذاری می‌کنیم…',
 
     // Footer
     'footer.legal' => 'Made By Siavash',

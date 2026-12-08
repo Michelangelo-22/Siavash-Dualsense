@@ -6,12 +6,20 @@
   const isReload = navEntry ? navEntry.type === 'reload'
     : !!(performance.navigation && performance.navigation.type === 1);
   let smooth = null;
-  // AVIF is only shipped for the haptics set; probe once, frames load later on intersection.
+  const phone = matchMedia('(max-width: 900px)').matches;
+  // AVIF is only shipped for the haptics set; probe once, and let the preloader wait for the
+  // answer so it requests exactly the files the sequence will paint.
   let avifSupported = false;
-  const avifProbe = new Image();
-  avifProbe.onload = () => { avifSupported = true; };
-  avifProbe.onerror = () => { avifSupported = false; };
-  avifProbe.src = 'assets/frames-haptics/f0001.avif';
+  const avifReady = new Promise(resolve => {
+    const probe = new Image();
+    const timer = setTimeout(() => { avifSupported = false; resolve(); }, 5000);
+    probe.onload = () => { clearTimeout(timer); avifSupported = true; resolve(); };
+    probe.onerror = () => { clearTimeout(timer); avifSupported = false; resolve(); };
+    probe.src = 'assets/frames-haptics/f0001.avif';
+  });
+  // Frames are downloaded once as blobs; sequence() paints the object URLs. Keeping blobs instead
+  // of 500+ decoded images means the whole set can be loaded without filling the decode heap.
+  const preloadedFrames = new Map();
   const toTop = () => {
     if (smooth) smooth.scrollTo(0, { immediate: true, force: true });
     else window.scrollTo(0, 0);
@@ -22,18 +30,129 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
     || prefs.motion === true || document.documentElement.classList.contains('reduce-motion');
   const autoplay = prefs.autoplay !== false;
+  const fontsReady = document.fonts
+    ? Promise.race([document.fonts.ready.catch(() => {}), new Promise(res => setTimeout(res, 2000))])
+    : Promise.resolve();
+  let markAnimations;
+  const animationsReady = new Promise(res => { markAnimations = res; });
 
-  // Loading screen: hold the glass until the document, the fonts and (when autoplay is on) the
-  // hero's first decoded frames are ready. Each wait has a cap, so a slow video or font can never
-  // keep the page covered. main.js runs before the hero element is told to load, so the listener
-  // below catches the first `canplay`; the inline fallback in header.php covers a blocked script.
+  // Full preload: every clip, every frame of the set this device will paint, and every photo/poster.
+  // The page stays behind the glass until all of it is in memory and the GSAP scenes are built.
+  let reportAssets = () => {};
+  const fetchAsset = async (url, timeout) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    try {
+      const res = await fetch(url, { cache: 'force-cache', signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.blob();
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const assetsReady = (async () => {
+    await avifReady;
+    const jobs = [];
+    const seen = new Set();
+    let totalWeight = 0, doneWeight = 0;
+    const add = (url, weight, run) => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      jobs.push({ url, weight, run });
+      totalWeight += weight;
+    };
+    const addImage = url => add(url, 2, () => new Promise(resolve => {
+      const im = new Image();
+      const timer = setTimeout(resolve, 20000);
+      im.onload = im.onerror = () => { clearTimeout(timer); resolve(); };
+      im.src = url;
+    }));
+
+    // Clips become local blobs, so playback can never begin on a half-downloaded file.
+    document.querySelectorAll('video').forEach(v => {
+      const source = v.querySelector('source[src]');
+      const src = source ? source.src : v.currentSrc || v.src;
+      if (!src) return;
+      add(src, 45, async () => {
+        try {
+          const blob = await fetchAsset(src, 120000);
+          v.src = URL.createObjectURL(blob);
+          v.load();
+        } catch (err) {
+          console.warn('Video preload failed; using the original stream:', src, err);
+        }
+      });
+    });
+
+    // Frame sets: all master frames on desktop, all 640x360 frames on phones. Failure leaves that
+    // frame on its original URL so sequence() can still retry it later.
+    document.querySelectorAll('canvas[data-frames]').forEach(cvs => {
+      const total = +cvs.dataset.frames || 0;
+      if (!total) return;
+      const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
+      const ext = base.includes('frames-haptics') && avifSupported ? 'avif' : 'webp';
+      const urls = [];
+      for (let i = 0; i < total; i++) {
+        const url = `${base}${String(i + 1).padStart(4, '0')}.${ext}${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
+        urls.push(url);
+        add(url, 1, async () => {
+          try {
+            preloadedFrames.set(url, URL.createObjectURL(await fetchAsset(url, 20000)));
+          } catch (err) {
+            // sequence() falls back to the original URL for a frame that could not be fetched.
+          }
+        });
+      }
+      cvs.__dsFrames = { total, base, ext, urls };
+    });
+
+    // Product shots, clip posters and the canvas posters. Lazy <img> elements are fetched here so
+    // their first appearance during the scroll is a cache hit instead of a new request.
+    const imageUrls = new Set();
+    document.querySelectorAll('img[src]').forEach(img => imageUrls.add(img.currentSrc || img.src));
+    document.querySelectorAll('video[poster]').forEach(v => imageUrls.add(v.poster));
+    document.querySelectorAll('[style]').forEach(el => {
+      const bg = el.style.backgroundImage;
+      if (!bg || !bg.includes('url(')) return;
+      for (const m of bg.matchAll(/url\(["']?(.*?)["']?\)/g)) {
+        if (!m[1]) continue;
+        try { imageUrls.add(new URL(m[1], location.href).href); } catch (err) {}
+      }
+    });
+    imageUrls.forEach(addImage);
+
+    if (!jobs.length) { reportAssets(1); return; }
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < jobs.length) {
+        const job = jobs[cursor++];
+        try { await job.run(); } catch (err) { console.warn('Preload failed:', job.url, err); }
+        doneWeight += job.weight;
+        reportAssets(doneWeight / totalWeight);
+      }
+    };
+    // Six in flight at once: enough to use the link, without queuing hundreds of frames at the browser.
+    await Promise.all(Array.from({ length: Math.min(6, jobs.length) }, worker));
+  })().catch(err => {
+    console.warn('Asset preloader stopped early:', err);
+    reportAssets(1);
+  });
+
+  // Loading screen: the document, fonts, every asset above and the finished animation setup must
+  // all be ready before the glass lifts. main.js runs before the hero is allowed to play.
   (() => {
     const loader = document.getElementById('dsLoader');
     if (!loader) return;
+    window.__dsLoaderAlive = true;
     const root = document.documentElement;
     const started = performance.now();
     let hidden = false;
-    const setProgress = p => loader.style.setProperty('--p', p.toFixed(2));
+    let progress = 0;
+    const setProgress = p => {
+      progress = Math.max(progress, p);
+      loader.style.setProperty('--p', progress.toFixed(2));
+    };
+    reportAssets = p => setProgress(0.08 + p * 0.78);
     const hide = () => {
       if (hidden) return;
       hidden = true;
@@ -42,32 +161,24 @@
       setTimeout(() => {
         loader.classList.add('is-done');
         root.classList.remove('ds-loading');
+        window.__dsLoaderAlive = false;
         setTimeout(() => loader.remove(), 700);
       }, wait);
     };
 
-    setProgress(0.12);
+    setProgress(0.06);
     const loaded = document.readyState === 'complete'
       ? Promise.resolve()
-      : new Promise(res => addEventListener('load', res, { once: true }));
-    loaded.then(() => setProgress(0.5));
+      : Promise.race([
+        new Promise(res => addEventListener('load', res, { once: true })),
+        new Promise(res => setTimeout(res, 20000))
+      ]);
+    loaded.then(() => setProgress(0.9));
+    fontsReady.then(() => setProgress(0.92));
+    assetsReady.then(() => setProgress(0.95));
+    animationsReady.then(() => setProgress(0.98));
 
-    const fonts = document.fonts
-      ? Promise.race([document.fonts.ready.catch(() => {}), new Promise(res => setTimeout(res, 2000))])
-      : Promise.resolve();
-    fonts.then(() => setProgress(0.72));
-
-    const hero = (!reduce && autoplay) ? document.getElementById('heroVideo') : null;
-    const media = hero ? new Promise(res => {
-      let timer;
-      const done = () => { clearTimeout(timer); res(); };
-      if (hero.readyState >= 3) return done();
-      ['loadeddata', 'canplay', 'error'].forEach(ev => hero.addEventListener(ev, done, { once: true }));
-      timer = setTimeout(done, 3000);
-    }) : Promise.resolve();
-    media.then(() => setProgress(0.94));
-
-    Promise.all([loaded, fonts, media]).then(hide, hide);
+    Promise.all([loaded, fontsReady, assetsReady, animationsReady]).then(hide, hide);
   })();
 
   const nav = document.getElementById('nav');
@@ -271,12 +382,11 @@
   // Video behaviour: hero plays once, CTA loop only runs while visible, reduced motion = posters only.
   // Every clip ships its highest-quality 1080p encode directly; there is no 720p tier and no
   // runtime quality probe, so desktop and phone both get the same master.
-  const phone = matchMedia('(max-width: 900px)').matches;
-
   const hv = document.getElementById('heroVideo');
   if (hv) {
     if (reduce || !autoplay) { hv.removeAttribute('autoplay'); hv.pause(); }
-    else { hv.preload = 'auto'; hv.play().catch(() => {}); }
+    // Start the hero only when the scenes are built, so its first frames are not spent behind the glass.
+    else animationsReady.then(() => { hv.preload = 'auto'; hv.play().catch(() => {}); });
   }
 
   // Section clips: data-play="once" plays when scrolled into view and holds its last frame; "loop" repeats only while visible
@@ -297,7 +407,8 @@
   // Image-sequence player: frames are painted on a <canvas>; seq.draw(n) shows frame n (a fraction cross-fades to the next).
   // Frames load lazily when the canvas is near the viewport. Never blends across a cut or fast motion (that would ghost).
   const sequence = cvs => {
-    const total = cvs ? +cvs.dataset.frames || 0 : 0;
+    const plan = cvs && cvs.__dsFrames;
+    const total = plan ? plan.total : cvs ? +cvs.dataset.frames || 0 : 0;
     if (!total) return null;
     const ctx = cvs.getContext('2d'), frames = [], jump = new Map();
     const sm = document.createElement('canvas'); sm.width = 32; sm.height = 18;
@@ -328,10 +439,13 @@
     // Phones read the 640x360 twin set: the frames are painted into a canvas the same size as the
     // screen, so the extra pixels of the full set never show. Chosen before the first request, so
     // only one set is ever downloaded.
-    const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
+    const base = plan ? plan.base : phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
     // Only the haptics set ships AVIF (with WebP fallback); other sets stay on WebP.
-    const ext = base.includes('frames-haptics') && avifSupported ? 'avif' : 'webp';
-    const frameSrc = i => `${base}${String(i + 1).padStart(4, '0')}.${ext}${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
+    const ext = plan ? plan.ext : base.includes('frames-haptics') && avifSupported ? 'avif' : 'webp';
+    const frameSrc = i => {
+      const url = plan ? plan.urls[i] : `${base}${String(i + 1).padStart(4, '0')}.${ext}${cvs.dataset.v ? '?v=' + cvs.dataset.v : ''}`;
+      return preloadedFrames.get(url) || url;
+    };
     const load = () => {
       if (started) return; started = true;
       for (let i = 0; i < total; i++) { const im = new Image(); im.decoding = 'async'; frames.push(im); }
@@ -505,7 +619,32 @@
     // Triggers: pinned; the trigger presses into the fibres exactly as the resistance bar fills
     follow(sequence(document.getElementById('trigCanvas')), { trigger: '.triggers', start: 'top top', end: '+=250%', pin: true, refreshPriority: 1, fill: document.querySelector('.triggers .trig-fill') });
   };
-  document.readyState === 'complete' ? run() : addEventListener('load', run);
+  // Build the scenes only after every frame/clip is local and the fonts are final, so the first
+  // visible frame already has its final layout and no pinned section has to refresh under the user.
+  let booted = false;
+  const boot = () => {
+    if (booted) return;
+    booted = true;
+    Promise.all([fontsReady, assetsReady]).then(() => {
+      try { run(); } catch (err) {
+        console.error('Animation setup failed:', err);
+        document.documentElement.classList.add('no-scrub');
+      }
+      try { if (window.ScrollTrigger) ScrollTrigger.refresh(); } catch (err) {}
+      // Two frames let the final pinned layout paint before the glass lifts. A timer also finishes
+      // the job when the page is opened in a background tab, where requestAnimationFrame is paused.
+      let marked = false;
+      const finish = () => { if (marked) return; marked = true; markAnimations(); };
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+      setTimeout(finish, 250);
+    });
+  };
+  if (document.readyState === 'complete') boot();
+  else {
+    addEventListener('load', boot, { once: true });
+    // A stalled poster/font must not make navigation wait forever before the scenes are built.
+    setTimeout(boot, 20000);
+  }
 })();
 
 // ===== Independent quick menu, settings dialog, language and preferences =====
