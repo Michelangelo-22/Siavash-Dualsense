@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy site (Cloudflare primary, GitHub fallback)
 
 on:
   push:
@@ -96,9 +96,9 @@ jobs:
           touch dist/.nojekyll
           du -sh dist
 
-      # Cloudflare Pages serves the site from the root of its own free *.pages.dev address and is
-      # cached much longer than GitHub Pages allows, so it gets its own render (absolute share URLs
-      # for that host) plus a _headers file. Skipped entirely while the secrets are missing.
+      # Cloudflare Pages is the primary host: it gets its own render (absolute share URLs for that
+      # host) plus the tracked _headers file and Cloudflare's automatic Brotli. Skipped entirely
+      # while the secrets are missing, leaving GitHub Pages as the independent fallback.
       - name: Render the Cloudflare Pages copy
         if: env.CF_TOKEN != ''
         run: |
@@ -114,20 +114,14 @@ jobs:
           rm -f 'dist-cf/assets/fonts/Vazirmatn[wght].woff2'
           touch dist-cf/.nojekyll
           # Asset URLs already carry ?v=<mtime>, so a year of caching is safe; the font is the one
-          # reference without a stamp, so it revalidates weekly instead.
-          cat > dist-cf/_headers <<'HEADERS'
-          /assets/*
-            Cache-Control: public, max-age=31536000, immutable
-          /assets/fonts/*
-            Cache-Control: public, max-age=604800
-          /*.html
-            Cache-Control: public, max-age=0, must-revalidate
-          HEADERS
+          # reference without a stamp, so it revalidates weekly instead. Cloudflare applies Brotli
+          # to these text responses automatically; _headers only sets the caching policy.
+          cp _headers dist-cf/_headers
           du -sh dist-cf
 
       # A fresh name needs a fresh project; creating it here keeps the run self-contained and
       # harmless on every later deploy (an existing project is simply accepted).
-      # The mirror never blocks the real deploy: a missing, expired or under-scoped token only
+      # The primary never blocks the fallback: a missing, expired or under-scoped token only
       # costs the pages.dev copy, and GitHub Pages still publishes in the same run.
       - name: Ensure the Cloudflare Pages project exists
         id: cf_project
@@ -148,7 +142,7 @@ jobs:
           echo "project lookup: $got"
           [ "$got" = "200" ]
 
-      - name: Publish to Cloudflare Pages
+      - name: Publish to Cloudflare Pages (primary)
         id: cf_publish
         if: env.CF_TOKEN != ''
         continue-on-error: true
@@ -158,28 +152,70 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist-cf --project-name=${{ env.CF_PROJECT }} --branch=main
 
+      # Cloudflare serves Brotli automatically for text. Confirm it on the deployed CSS so a
+      # run that silently lost compression is visible; this check never blocks the deploy.
+      - name: Verify Cloudflare Brotli
+        id: cf_brotli
+        if: env.CF_TOKEN != '' && steps.cf_publish.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          url="https://$CF_PROJECT.pages.dev/assets/css/style.css"
+          enc=""
+          for i in $(seq 1 8); do
+            enc=$(curl -sS -o /dev/null -D - -H 'Accept-Encoding: br' "$url" | tr -d '\r' | awk 'tolower($1)=="content-encoding:" {print $2; exit}')
+            [ "$enc" = "br" ] && break
+            sleep 10
+          done
+          echo "br=${enc:-none}" >> "$GITHUB_OUTPUT"
+          echo "Cloudflare content-encoding for CSS: ${enc:-none}"
+          [ "$enc" = "br" ]
+
       # Tolerating the failure keeps GitHub Pages shipping, but a green run must not read as a
-      # healthy mirror: this states plainly, in the run summary, that pages.dev still serves the
+      # healthy primary: this states plainly, in the run summary, that pages.dev still serves the
       # previous build (continue-on-error leaves a failed step's outcome as `failure`).
-      - name: Report the Cloudflare mirror
+      - name: Report Cloudflare primary and GitHub fallback
         # Only meaningful once the site itself built; a broken build fails the job on its own.
         if: always() && steps.static_assets.outcome == 'success'
         run: |
           set -euo pipefail
           summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ "$repo" = "$owner.github.io" ]; then
+            gh_url="https://$owner.github.io/"
+          else
+            gh_url="https://$owner.github.io/$repo/"
+          fi
           if [ -z "${CF_TOKEN:-}" ]; then
-            echo "::notice::Cloudflare mirror is off: no CLOUDFLARE_API_TOKEN secret, so $CF_PROJECT.pages.dev was not updated."
+            echo "::notice::Cloudflare primary is off (no CLOUDFLARE_API_TOKEN); GitHub Pages served the site independently at $gh_url"
+            {
+              echo "## Cloudflare primary is off"
+              echo ""
+              echo "No \`CLOUDFLARE_API_TOKEN\` secret, so \`$CF_PROJECT.pages.dev\` was not updated."
+              echo "GitHub Pages published independently: $gh_url"
+            } >> "$summary"
             exit 0
           fi
           if [ "${{ steps.cf_project.outcome }}" = "success" ] && [ "${{ steps.cf_publish.outcome }}" = "success" ]; then
-            echo "Cloudflare mirror updated: $CF_PROJECT.pages.dev"
+            echo "Cloudflare primary updated: https://$CF_PROJECT.pages.dev/ (GitHub Pages fallback: $gh_url)"
+            {
+              echo "## ✅ Cloudflare primary updated"
+              echo ""
+              echo "- Primary: https://$CF_PROJECT.pages.dev/"
+              echo "- Fallback: $gh_url"
+              echo "- Brotli on CSS: \`${{ steps.cf_brotli.outputs.br || 'unknown' }}\`"
+            } >> "$summary"
             exit 0
           fi
-          echo "::warning::Cloudflare mirror NOT updated: $CF_PROJECT.pages.dev still serves the previous build. GitHub Pages deployed on its own; renew the Cloudflare secrets and re-run."
+          echo "::warning::Cloudflare primary NOT updated: $CF_PROJECT.pages.dev still serves the previous build. GitHub Pages fallback is live at $gh_url."
           {
-            echo "## ⚠️ pages.dev mirror not updated"
+            echo "## ⚠️ Cloudflare primary not updated"
             echo ""
-            echo "GitHub Pages published, but the Cloudflare copy was not: \`$CF_PROJECT.pages.dev\` still serves the previous build."
+            echo "GitHub Pages published the fallback, but \`$CF_PROJECT.pages.dev\` still serves the previous build."
+            echo ""
+            echo "- Primary: https://$CF_PROJECT.pages.dev/ (not updated)"
+            echo "- Fallback: $gh_url"
             echo ""
             echo "| Step | Outcome |"
             echo "| --- | --- |"

@@ -3,6 +3,19 @@
 Run: `php -S localhost:8000` in this folder, then open http://localhost:8000
 (or upload the folder to any PHP host, PHP 8.0+).
 
+## Deployment
+
+**Cloudflare Pages is the primary host** (`https://dual-sense-introduction.pages.dev/`). When the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets exist, Actions publishes the
+`dist-cf` build there with the tracked `_headers` file (long-lived asset caching). Cloudflare compresses
+text responses with Brotli automatically, so the CSS/JS/HTML ship smaller than on GitHub Pages; the
+workflow also checks the deployed CSS for `Content-Encoding: br`.
+
+**GitHub Pages is the standalone fallback** (`https://michelangelo-22.github.io/Siavash-Dualsense/`).
+It is built and deployed on every push whether or not the Cloudflare secrets exist, so a missing or
+expired token only leaves the primary on its previous build and never takes the fallback down.
+Custom domains use the `CUSTOM_DOMAIN` repository variable as before.
+
 ## Structure
 - `index.php` assembles the page from `includes/` (hero, flight, overview, features, product-colors, footer).
 - `includes/data.php`: nav, scrub chapters (`CHAPTERS`), views, features, specs, and the `e()` escaper.

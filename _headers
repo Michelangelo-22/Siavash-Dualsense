@@ -1,0 +1,11 @@
+# Cloudflare Pages (primary) header rules.
+# Cloudflare applies Brotli automatically to text responses; this file only controls caching.
+# GitHub Pages never reads it (the workflow copies it into dist-cf only).
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/assets/fonts/*
+  Cache-Control: public, max-age=604800
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
