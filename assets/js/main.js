@@ -162,6 +162,7 @@
     // flight starts with a full 32-frame window; the two later scenes only need their first frame
     // until they approach the viewport. sequence() reuses these exact Image objects.
     await Promise.all(frameCanvases.map(async cvs => {
+      try {
       const plan = cvs.__dsFrames;
       if (!plan) return;
       const count = cvs.id === 'flightCanvas' ? Math.min(32, plan.total) : 1;
@@ -182,6 +183,10 @@
         return Promise.race([decoded, new Promise(resolve => setTimeout(resolve, 15000))]);
       }));
       cvs.__dsPrime = imgs.map(im => im && im.naturalWidth ? im : null);
+      } catch (err) {
+        console.warn('Frame pre-decode failed; sequence() will decode later:', cvs.id, err);
+        cvs.__dsPrime = [];
+      }
     }));
   })().catch(err => {
     console.warn('Asset preloader stopped early:', err);
