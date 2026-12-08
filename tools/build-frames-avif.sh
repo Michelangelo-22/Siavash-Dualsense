@@ -41,11 +41,15 @@ CPU_USED=1
 CRF_FLOOR=20
 
 # Frames that could not hold CRF $CRF at the target SSIM and had to be lowered.
-fallback_list=""
+fallback_entries=()
 
 count=0
 fail=0
 min_ssim=1
+kept_crf=0
+lowered_28=0
+lowered_29=0
+lowered_other=0
 
 ssim_y() {
   "$FF" -hide_banner -i "$1" -i "$2" -lavfi "ssim" -f null - 2>&1 \
@@ -78,17 +82,30 @@ for dir in assets/frames-haptics assets/frames-haptics/m; do
       continue
     fi
     if [ "$used_crf" != "$CRF" ]; then
-      fallback_list="$fallback_list $out (CRF $used_crf, SSIM $best)"
+      fallback_entries+=("$out (CRF $used_crf, SSIM $best)")
     fi
     min_ssim="$(awk -v m="$min_ssim" -v y="$best" 'BEGIN { print (y + 0 < m + 0) ? y : m }')"
+    if [ "$used_crf" = "$CRF" ]; then
+      kept_crf=$((kept_crf + 1))
+    elif [ "$used_crf" = "29" ]; then
+      lowered_29=$((lowered_29 + 1))
+    elif [ "$used_crf" = "28" ]; then
+      lowered_28=$((lowered_28 + 1))
+    else
+      lowered_other=$((lowered_other + 1))
+    fi
     count=$((count + 1))
   done
 done
 
 echo "rebuilt $count AVIF frames; min SSIM Y=$min_ssim (threshold $SSIM_MIN)"
-if [ -n "$fallback_list" ]; then
-  echo "frames that needed CRF below $CRF (safety margin):$fallback_list"
+if [ "${#fallback_entries[@]}" -gt 0 ]; then
+  echo "frames that needed CRF below $CRF (safety margin):"
+  for item in "${fallback_entries[@]}"; do
+    echo "  $item"
+  done
 fi
+echo "CRF summary: kept CRF $CRF: $kept_crf | CRF 29: $lowered_29 | CRF 28: $lowered_28 | below CRF 28: $lowered_other"
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
