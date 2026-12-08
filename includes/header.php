@@ -91,16 +91,9 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 </script>
 </head>
 <body>
-<div class="ds-loader" id="dsLoader" role="status" aria-live="polite">
-  <span class="ds-loader__aura" aria-hidden="true"></span>
-  <div class="ds-loader__card">
-    <div class="ds-loader__orb" aria-hidden="true">
-      <span class="ds-loader__ring"></span>
-      <span class="ds-loader__ring ds-loader__ring--b"></span>
-      <span class="ds-loader__lens"></span>
-    </div>
-    <p class="ds-loader__brand"><?= e(t('nav.brand')) ?></p>
-    <p class="ds-loader__title"><?= e(t('loader.title')) ?></p>
+<div class="ds-loader" id="dsLoader" role="status" aria-live="polite" aria-label="Loading">
+  <div class="ds-loader__panel">
+    <p class="ds-loader__title">Loading<span class="ds-loader__dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
     <div class="ds-loader__bar" aria-hidden="true"><span class="ds-loader__fill"></span></div>
     <p class="ds-loader__note"><?= e(t('loader.note')) ?></p>
   </div>
