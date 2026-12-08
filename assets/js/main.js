@@ -86,7 +86,8 @@
 
     // Frame sets: all master frames on desktop, all 640x360 frames on phones. Failure leaves that
     // frame on its original URL so sequence() can still retry it later.
-    document.querySelectorAll('canvas[data-frames]').forEach(cvs => {
+    const frameCanvases = [...document.querySelectorAll('canvas[data-frames]')];
+    frameCanvases.forEach(cvs => {
       const total = +cvs.dataset.frames || 0;
       if (!total) return;
       const base = phone && cvs.dataset.pathM ? cvs.dataset.pathM : cvs.dataset.path;
@@ -133,6 +134,55 @@
     };
     // Six in flight at once: enough to use the link, without queuing hundreds of frames at the browser.
     await Promise.all(Array.from({ length: Math.min(6, jobs.length) }, worker));
+
+    // Fetching the bytes is not enough for the real <img> nodes: they are still `loading=lazy`, so
+    // switch them to eager and decode them now. Otherwise the first scroll paints empty boxes while
+    // the browser decodes photos that were already downloaded.
+    await Promise.all([...document.images].map(img => {
+      img.loading = 'eager';
+      const loaded = img.complete ? Promise.resolve() : new Promise(resolve => {
+        let done = false;
+        let timer = 0;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          img.removeEventListener('load', finish);
+          img.removeEventListener('error', finish);
+          resolve();
+        };
+        timer = setTimeout(finish, 20000);
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', finish, { once: true });
+      });
+      return loaded.then(() => img.decode ? img.decode().catch(() => {}) : null);
+    }));
+
+    // Decode the frames that will be painted first while the glass still covers the page. The
+    // flight starts with a full 32-frame window; the two later scenes only need their first frame
+    // until they approach the viewport. sequence() reuses these exact Image objects.
+    await Promise.all(frameCanvases.map(async cvs => {
+      const plan = cvs.__dsFrames;
+      if (!plan) return;
+      const count = cvs.id === 'flightCanvas' ? Math.min(32, plan.total) : 1;
+      const imgs = [];
+      for (let i = 0; i < count; i++) {
+        const url = preloadedFrames.get(plan.urls[i]);
+        if (!url) continue;
+        const im = new Image();
+        im.decoding = 'async';
+        im.src = url;
+        imgs[i] = im;
+      }
+      await Promise.all(imgs.map(im => {
+        if (!im) return null;
+        const decoded = im.decode
+          ? im.decode().catch(() => {})
+          : new Promise(resolve => { im.onload = resolve; im.onerror = resolve; });
+        return Promise.race([decoded, new Promise(resolve => setTimeout(resolve, 15000))]);
+      }));
+      cvs.__dsPrime = imgs.map(im => im && im.naturalWidth ? im : null);
+    }));
   })().catch(err => {
     console.warn('Asset preloader stopped early:', err);
     reportAssets(1);
@@ -406,7 +456,7 @@
 
   // Image-sequence player: frames are painted on a <canvas>; seq.draw(n) shows frame n (a fraction cross-fades to the next).
   // Frames load lazily when the canvas is near the viewport. Never blends across a cut or fast motion (that would ghost).
-  const sequence = cvs => {
+  const sequence = (cvs, eager = false) => {
     const plan = cvs && cvs.__dsFrames;
     const total = plan ? plan.total : cvs ? +cvs.dataset.frames || 0 : 0;
     if (!total) return null;
@@ -448,7 +498,12 @@
     };
     const load = () => {
       if (started) return; started = true;
-      for (let i = 0; i < total; i++) { const im = new Image(); im.decoding = 'async'; frames.push(im); }
+      const prime = cvs.__dsPrime || [];
+      for (let i = 0; i < total; i++) {
+        const im = prime[i] || new Image();
+        im.decoding = 'async';
+        frames.push(im);
+      }
       const first = () => { cvs.width = frames[0].naturalWidth; cvs.height = frames[0].naturalHeight; last = ''; draw(); };
       // Four requests in flight at a time: asking for hundreds at once starves the page of bandwidth
       // and makes the first scroll of the pinned scene stutter.
@@ -471,9 +526,14 @@
         if (a < next) next = Math.max(0, a);
         pump();
       };
+      // A primed frame 0 is already decoded; draw it now instead of waiting for a load event that
+      // will never fire (pump skips images that have their src).
+      if (ready(0)) first();
+      else if (frames[0].src) frames[0].addEventListener('load', first, { once: true });
       want(0);
     };
     new IntersectionObserver((es, io) => { if (es.some(e => e.isIntersecting)) { load(); io.disconnect(); } }, { rootMargin: '1200px 0px' }).observe(cvs);
+    if (eager) load();
     return { total, draw };
   };
 
@@ -597,7 +657,7 @@
     };
 
     // Flight: pinned macro montage, scroll drives the frames and the four chapters
-    const fs = document.getElementById('flight'), fseq = sequence(document.getElementById('flightCanvas'));
+    const fs = document.getElementById('flight'), fseq = sequence(document.getElementById('flightCanvas'), true);
     if (fseq) {
       const chapters = [...fs.querySelectorAll('.chapter')], bar = document.getElementById('flightBar');
       let shown = 0; fs.classList.add('is-scrub'); chapters[0].classList.add('on');
